@@ -1,0 +1,397 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ヨコバイ研究ダッシュボード</title>
+
+  <!-- Leaflet 地図ライブラリ -->
+  <link rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+  <style>
+    body {
+      margin: 0;
+      font-family: sans-serif;
+      background: #f3f6f4;
+      color: #26352d;
+    }
+
+    header {
+      background: #245c43;
+      color: white;
+      padding: 20px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 22px;
+    }
+
+    header p {
+      margin-bottom: 0;
+      font-size: 13px;
+    }
+
+    main {
+      max-width: 1100px;
+      margin: auto;
+      padding: 20px;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .card {
+      background: white;
+      border-radius: 10px;
+      padding: 18px;
+      box-shadow: 0 2px 8px #00000010;
+    }
+
+    .number {
+      font-size: 28px;
+      font-weight: bold;
+      margin-top: 8px;
+    }
+
+    #map {
+      height: 430px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+      z-index: 1;
+    }
+
+    .panel {
+      background: white;
+      padding: 20px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+    }
+
+    button {
+      background: #28734e;
+      color: white;
+      border: none;
+      padding: 12px 18px;
+      border-radius: 6px;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+
+    button:hover {
+      background: #174c32;
+    }
+
+    input {
+      padding: 8px;
+      max-width: 100%;
+    }
+
+    #result {
+      margin-top: 15px;
+      line-height: 1.8;
+    }
+
+    @media(max-width: 600px) {
+      .cards {
+        grid-template-columns: 1fr;
+      }
+      #map {
+        height: 350px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+<header>
+  <h1>ヨコバイ研究ダッシュボード</h1>
+  <p>分布調査・農作物被害・農薬散布シミュレーション</p>
+</header>
+
+<main>
+
+  <h2>研究データ概要</h2>
+
+  <div class="cards">
+    <div class="card">
+      調査地点数
+      <div class="number" id="total">0</div>
+    </div>
+
+    <div class="card">
+      被害確認地点
+      <div class="number" id="damage">0</div>
+    </div>
+
+    <div class="card">
+      散布対象候補
+      <div class="number" id="target">0</div>
+    </div>
+  </div>
+
+  <section class="panel">
+    <h2>① ヨコバイ分布・被害状況マップ</h2>
+
+    <p>
+      マーカーをクリックすると調査地点の情報が表示されます。
+    </p>
+
+    <div id="map"></div>
+
+    <p>
+      🟢 被害なし　
+      🟠 軽度　
+      🔴 重度
+    </p>
+  </section>
+
+  <section class="panel">
+    <h2>② 農薬散布シミュレーション</h2>
+
+    <p>
+      地図上の調査地点を選び、散布範囲を設定してください。
+    </p>
+
+    <label for="radius">散布範囲（半径・m）</label>
+    <br>
+    <input
+      type="range"
+      id="radius"
+      min="100"
+      max="2000"
+      step="100"
+      value="500"
+    >
+    <span id="radiusValue">500</span> m
+
+    <br>
+    <button onclick="simulate()">
+      シミュレーション実行
+    </button>
+
+    <button onclick="clearSimulation()">
+      リセット
+    </button>
+
+    <div id="result">
+      地図上のマーカーを選択してください。
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>③ シミュレーションの注意事項</h2>
+    <p>
+      この試作版は、指定した地点から設定距離内にある
+      調査地点を地理的に抽出するものです。
+    </p>
+    <p>
+      実際の農薬の効果、適正散布量、飛散範囲、
+      防除効果を予測するものではありません。
+      実際の散布判断には、農薬の登録内容、
+      使用基準、気象条件、作物や害虫の状況などを
+      別途確認する必要があります。
+    </p>
+  </section>
+
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+  // 仮のサンプルデータ
+  // 実際の調査結果ではありません
+  const sites = [
+    {
+      name: "調査地点 A",
+      lat: 36.065,
+      lng: 139.610,
+      damage: "重度",
+      count: 25,
+      date: "2026-10-01"
+    },
+    {
+      name: "調査地点 B",
+      lat: 36.075,
+      lng: 139.630,
+      damage: "軽度",
+      count: 8,
+      date: "2026-10-03"
+    },
+    {
+      name: "調査地点 C",
+      lat: 36.055,
+      lng: 139.650,
+      damage: "なし",
+      count: 0,
+      date: "2026-10-05"
+    },
+    {
+      name: "調査地点 D",
+      lat: 36.090,
+      lng: 139.590,
+      damage: "重度",
+      count: 31,
+      date: "2026-10-08"
+    },
+    {
+      name: "調査地点 E",
+      lat: 36.040,
+      lng: 139.620,
+      damage: "軽度",
+      count: 5,
+      date: "2026-10-10"
+    }
+  ];
+
+  // 地図を作成
+  const map = L.map("map").setView(
+    [36.065, 139.620], 12
+  );
+
+  // 地図の背景
+  L.tileLayer(
+    "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    {
+      attribution: '&copy; OpenStreetMap contributors'
+    }
+  ).addTo(map);
+
+  let selectedSite = null;
+  let simulationCircle = null;
+  let markers = [];
+
+  // 被害レベルごとの色
+  function getColor(damage) {
+    if (damage === "重度") return "red";
+    if (damage === "軽度") return "orange";
+    return "green";
+  }
+
+  // マーカーを地図に表示
+  sites.forEach(site => {
+    const marker = L.circleMarker(
+      [site.lat, site.lng],
+      {
+        radius: 9,
+        color: getColor(site.damage),
+        fillColor: getColor(site.damage),
+        fillOpacity: 0.8
+      }
+    ).addTo(map);
+
+    marker.bindPopup(`
+      <b>${site.name}</b><br>
+      被害状況：${site.damage}<br>
+      確認個体数：${site.count}<br>
+      調査日：${site.date}
+    `);
+
+    marker.on("click", () => {
+      selectedSite = site;
+    });
+
+    markers.push(marker);
+  });
+
+  // 集計
+  document.getElementById("total").textContent =
+    sites.length;
+
+  document.getElementById("damage").textContent =
+    sites.filter(s => s.damage !== "なし").length;
+
+  document.getElementById("target").textContent =
+    sites.filter(s => s.damage === "重度").length;
+
+  // 半径の表示
+  const radiusInput = document.getElementById("radius");
+
+  radiusInput.addEventListener("input", () => {
+    document.getElementById("radiusValue").textContent =
+      radiusInput.value;
+  });
+
+  // 距離の計算
+  function distanceMeters(a, b) {
+    return map.distance(
+      [a.lat, a.lng],
+      [b.lat, b.lng]
+    );
+  }
+
+  // シミュレーション実行
+  function simulate() {
+
+    if (!selectedSite) {
+      alert("先に地図上の地点を選択してください。");
+      return;
+    }
+
+    const radius = Number(radiusInput.value);
+
+    // 古い円を削除
+    if (simulationCircle) {
+      map.removeLayer(simulationCircle);
+    }
+
+    // 散布範囲を表示
+    simulationCircle = L.circle(
+      [selectedSite.lat, selectedSite.lng],
+      {
+        radius: radius,
+        color: "#2676d2",
+        fillColor: "#2676d2",
+        fillOpacity: 0.2
+      }
+    ).addTo(map);
+
+    // 指定範囲内の調査地点を抽出
+    const affectedSites = sites.filter(site =>
+      distanceMeters(selectedSite, site) <= radius
+    );
+
+    const damageCount = affectedSites.filter(
+      site => site.damage !== "なし"
+    ).length;
+
+    document.getElementById("result").innerHTML = `
+      <b>シミュレーション結果</b><br>
+      選択地点：${selectedSite.name}<br>
+      設定半径：${radius} m<br>
+      範囲内の調査地点数：
+      ${affectedSites.length} 地点<br>
+      範囲内の被害確認地点数：
+      ${damageCount} 地点
+      <br><br>
+      ※地理的な範囲の試算であり、
+      農薬の防除効果を示す数値ではありません。
+    `;
+
+    map.fitBounds(simulationCircle.getBounds());
+  }
+
+  // シミュレーションをリセット
+  function clearSimulation() {
+    if (simulationCircle) {
+      map.removeLayer(simulationCircle);
+      simulationCircle = null;
+    }
+
+    selectedSite = null;
+
+    document.getElementById("result").textContent =
+      "地図上のマーカーを選択してください。";
+  }
+
+</script>
+
+</body>
+</html>
